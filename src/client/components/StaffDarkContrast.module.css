@@ -2,7 +2,7 @@
 .darkContrastShell[data-staff-theme="dark"] {
   --staff-text: #e3e2e6;
   --staff-text-secondary: #c4c6d0;
-  --staff-text-muted: #8e919d;
+  --staff-text-muted: #b2b8c4;
   --staff-glass-from: #1c1f26;
   --staff-glass-to: #1c1f26;
   --staff-glass-strong-from: #222630;
@@ -43,6 +43,10 @@
   color: #e3e2e6 !important;
 }
 
+.darkContrastShell[data-staff-theme="dark"] :global([class*="text-[#1E293B]"]) {
+  color: #ffffff !important;
+}
+
 .darkContrastShell[data-staff-theme="dark"] :global([class*="text-[#334155]"]),
 .darkContrastShell[data-staff-theme="dark"] :global([class*="text-[#475569]"]) {
   color: #c4c6d0 !important;
@@ -50,7 +54,7 @@
 
 .darkContrastShell[data-staff-theme="dark"] :global([class*="text-[#64748B]"]),
 .darkContrastShell[data-staff-theme="dark"] :global([class*="text-[#94A3B8]"]) {
-  color: #8e919d !important;
+  color: #b2b8c4 !important;
 }
 
 .darkContrastShell[data-staff-theme="dark"] :global([data-phone-number]) {
