@@ -2,72 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { AppLink, useAppPathname } from "../lib/router";
-import { Download, Ellipsis, Share2, X } from "lucide-react";
+import { Download, Ellipsis, X } from "lucide-react";
 import { APP_SHORT_NAME } from "@/lib/app-info";
+import {
+  getInAppBrowserLabel,
+  getInstallEnvironment,
+  type InAppBrowserKind,
+} from "../lib/install-env";
+import { AppleShareIcon } from "./InstallVisuals";
+import styles from "./InstallGuide.module.css";
 
-type NudgeKind = "ios-safari" | "zalo" | "android-chrome";
+type NudgeKind = "inapp" | "ios-safari-modern" | "ios-safari-18" | "android-chrome";
 
 const dismissSessionKey = "pinball_install_nudge_dismissed";
-
-// Extend Window to hold the deferred prompt
-declare global {
-  interface Window {
-    __pwaInstallPrompt?: BeforeInstallPromptEvent;
-  }
-}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   readonly userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-function isIOSDevice() {
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
-
-function isAndroidDevice() {
-  return /Android/i.test(navigator.userAgent);
-}
-
-function isStandaloneMode() {
-  const navigatorWithStandalone = navigator as Navigator & { standalone?: boolean };
-
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    Boolean(navigatorWithStandalone.standalone)
-  );
-}
-
-function getNudgeKind() {
-  const userAgent = navigator.userAgent;
-  const isZalo = /Zalo/i.test(userAgent);
-  const isIOS = isIOSDevice();
-  const isAndroid = isAndroidDevice();
-  const isSafari =
-    isIOS &&
-    /Safari/i.test(userAgent) &&
-    !/CriOS|FxiOS|EdgiOS|OPiOS|Zalo|FBAN|FBAV/i.test(userAgent);
-  const isAndroidChrome =
-    isAndroid &&
-    /Chrome/i.test(userAgent) &&
-    !/Zalo|FBAN|FBAV/i.test(userAgent);
-
-  if (isZalo) {
-    return "zalo";
-  }
-
-  if (isSafari) {
-    return "ios-safari";
-  }
-
-  if (isAndroidChrome) {
-    return "android-chrome";
-  }
-
-  return null;
 }
 
 function wasDismissedThisSession() {
@@ -78,13 +29,47 @@ function wasDismissedThisSession() {
   }
 }
 
+function resolveNudgeState(): {
+  kind: NudgeKind | null;
+  inAppBrowser: InAppBrowserKind;
+  isAndroid: boolean;
+} {
+  const env = getInstallEnvironment();
+
+  if (env.isStandalone) {
+    return { kind: null, inAppBrowser: null, isAndroid: env.isAndroid };
+  }
+
+  if (env.inAppBrowser) {
+    return { kind: "inapp", inAppBrowser: env.inAppBrowser, isAndroid: env.isAndroid };
+  }
+
+  if (env.isIOSSafari) {
+    const isModernIOS = env.iosMajorVersion === null || env.iosMajorVersion >= 26;
+    return {
+      kind: isModernIOS ? "ios-safari-modern" : "ios-safari-18",
+      inAppBrowser: null,
+      isAndroid: false,
+    };
+  }
+
+  if (env.isAndroidChrome) {
+    return { kind: "android-chrome", inAppBrowser: null, isAndroid: true };
+  }
+
+  return { kind: null, inAppBrowser: null, isAndroid: env.isAndroid };
+}
+
 export default function InstallNudge() {
   const pathname = useAppPathname();
-  const [kind, setKind] = useState<NudgeKind | null>(null);
-  const [canNativePrompt, setCanNativePrompt] = useState(false);
-  const [isAndroid, setIsAndroid] = useState(false);
+  const [nudgeInfo] = useState(() => resolveNudgeState());
+  const [dismissed, setDismissed] = useState(() =>
+    nudgeInfo.kind !== "inapp" ? wasDismissedThisSession() : false
+  );
+  const [canNativePrompt, setCanNativePrompt] = useState(() =>
+    typeof window !== "undefined" ? Boolean(window.__pwaInstallPrompt) : false
+  );
 
-  // Listen for the browser's native install prompt (Android Chrome PWA)
   useEffect(() => {
     function handleBeforeInstallPrompt(e: Event) {
       e.preventDefault();
@@ -92,50 +77,29 @@ export default function InstallNudge() {
       setCanNativePrompt(true);
     }
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    return () =>
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-  }, []);
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      setIsAndroid(isAndroidDevice());
-    }, 0);
-
-    return () => window.clearTimeout(timeoutId);
-  }, []);
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      const nextKind = getNudgeKind();
-
-      if (pathname === "/install" || isStandaloneMode()) {
-        setKind(null);
-        return;
-      }
-
-      if (
-        (nextKind === "ios-safari" || nextKind === "android-chrome") &&
-        wasDismissedThisSession()
-      ) {
-        setKind(null);
-        return;
-      }
-
-      setKind(nextKind);
-    }, 0);
-
-    return () => window.clearTimeout(timeoutId);
-  }, [pathname]);
-
-  function dismiss() {
-    try {
-      window.sessionStorage.setItem(dismissSessionKey, "true");
-    } catch {
-      // Some in-app browsers block storage; closing for this render is still useful.
+    function handleAppInstalled() {
+      window.__pwaInstallPrompt = undefined;
+      setCanNativePrompt(false);
+      setDismissed(true);
     }
 
-    setKind(null);
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
+  }, []);
+
+  function dismiss() {
+    if (nudgeInfo.kind !== "inapp") {
+      try {
+        window.sessionStorage.setItem(dismissSessionKey, "true");
+      } catch {
+        // Some in-app browsers block storage; closing for this render is still useful.
+      }
+    }
+    setDismissed(true);
   }
 
   async function triggerNativeInstall() {
@@ -149,46 +113,60 @@ export default function InstallNudge() {
     const { outcome } = await prompt.userChoice;
     if (outcome === "accepted") {
       window.__pwaInstallPrompt = undefined;
+      setCanNativePrompt(false);
     }
     dismiss();
   }
 
-  if (!kind) {
+  if (!nudgeInfo.kind || dismissed || pathname === "/install") {
     return null;
   }
 
-  const isZalo = kind === "zalo";
+  const { kind, inAppBrowser, isAndroid } = nudgeInfo;
+  const isInApp = kind === "inapp";
   const isAndroidChrome = kind === "android-chrome";
+  const isModernIOS = kind === "ios-safari-modern";
+  const inAppName = inAppBrowser ? getInAppBrowserLabel(inAppBrowser) : "trình duyệt trong app";
+
+  const description = isInApp
+    ? `Đang mở trong ${inAppName}. Bấm dấu ••• ở góc phải trên cùng rồi chọn Mở bằng ${
+        isAndroid ? "Chrome" : "Safari"
+      } để cài app chuẩn.`
+    : isAndroidChrome
+      ? canNativePrompt
+        ? "Bấm nút bên dưới để cài app ra màn hình chính ngay trong 1 chạm."
+        : 'Bấm dấu ⋮ ở góc phải trên cùng rồi chọn "Cài đặt ứng dụng".'
+      : isModernIOS
+        ? "Trên Safari, bấm ••• → Chia sẻ → Thêm vào Màn hình chính (giữ bật Ứng dụng web)."
+        : "Trên Safari, bấm Chia sẻ (□↑) rồi chọn Thêm vào Màn hình chính.";
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-[70] px-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:px-4">
       <section
         aria-label="Hướng dẫn cài app"
-        className="mx-auto max-w-md rounded-lg border border-[#CBD5E1] bg-white p-4 text-[#0F172A] shadow-2xl"
+        className={`${styles.nudgeCard} mx-auto max-w-md p-4`}
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[#111827] text-white">
-            {isZalo ? (
+          <div
+            className={`${styles.nudgeIconBadge} ${isInApp ? styles.nudgeIconBadgeAmber : ""}`}
+          >
+            {isInApp || isModernIOS ? (
               <Ellipsis aria-hidden="true" size={20} />
+            ) : isAndroidChrome ? (
+              <Download aria-hidden="true" size={20} />
             ) : (
-              <Share2 aria-hidden="true" size={20} />
+              <AppleShareIcon size={20} />
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold">Cài {APP_SHORT_NAME} lên màn hình chính</h2>
-            <p className="mt-1 text-sm leading-6 text-[#475569]">
-              {isZalo
-                ? `Đang mở trong Zalo. Để cài app và hiện logo đúng, bấm vào dấu 3 chấm ở góc phải trên cùng rồi chọn Mở bằng ${isAndroid ? "Chrome" : "Safari"}.`
-                : isAndroidChrome
-                  ? canNativePrompt
-                    ? "Bấm nút bên dưới để cài app lên màn hình chính của bạn, không cần qua cửa hàng ứng dụng."
-                    : "Bấm vào biểu tượng menu (⋮) ở góc phải trên cùng rồi chọn \"Thêm vào màn hình chính\"."
-                  : "Trên Safari, bấm Chia sẻ rồi chọn Thêm vào Màn hình chính."}
-            </p>
+            <h2 className="text-[15px] font-extrabold text-[#1d1d1f]">
+              Cài {APP_SHORT_NAME} lên màn hình chính
+            </h2>
+            <p className="mt-1 text-xs leading-5 text-[#4b5563]">{description}</p>
           </div>
           <button
             aria-label="Đóng hướng dẫn cài app"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-[#64748B] transition hover:bg-[#F1F5F9]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6e737c] transition hover:bg-slate-900/6 cursor-pointer"
             onClick={dismiss}
             type="button"
           >
@@ -196,10 +174,17 @@ export default function InstallNudge() {
           </button>
         </div>
 
-        {isZalo ? (
-          <div className="mt-4 grid gap-2">
+        {isInApp ? (
+          <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
+            <AppLink
+              className={styles.primaryCta}
+              href="/install"
+              onClick={dismiss}
+            >
+              Xem hướng dẫn
+            </AppLink>
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-md bg-[#111827] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2937]"
+              className={`${styles.secondaryCta} cursor-pointer`}
               onClick={dismiss}
               type="button"
             >
@@ -207,28 +192,28 @@ export default function InstallNudge() {
             </button>
           </div>
         ) : isAndroidChrome ? (
-          <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
+          <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
             {canNativePrompt ? (
               <button
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#111827] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2937]"
-                onClick={triggerNativeInstall}
+                className={`${styles.primaryCta} cursor-pointer`}
+                onClick={() => void triggerNativeInstall()}
                 type="button"
               >
-                <Download aria-hidden="true" size={17} />
+                <Download aria-hidden="true" size={16} />
                 Cài đặt ngay
               </button>
             ) : (
               <AppLink
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#111827] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2937]"
+                className={styles.primaryCta}
                 href="/install"
                 onClick={dismiss}
               >
-                <Download aria-hidden="true" size={17} />
+                <Download aria-hidden="true" size={16} />
                 Xem hướng dẫn
               </AppLink>
             )}
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-[#CBD5E1] bg-white px-4 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+              className={`${styles.secondaryCta} cursor-pointer`}
               onClick={dismiss}
               type="button"
             >
@@ -236,17 +221,17 @@ export default function InstallNudge() {
             </button>
           </div>
         ) : (
-          <div className="mt-4 grid grid-cols-[1fr_auto] gap-2">
+          <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
             <AppLink
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#111827] px-4 text-sm font-semibold text-white transition hover:bg-[#1F2937]"
+              className={styles.primaryCta}
               href="/install"
               onClick={dismiss}
             >
-              <Download aria-hidden="true" size={17} />
+              <Download aria-hidden="true" size={16} />
               Xem hướng dẫn
             </AppLink>
             <button
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-[#CBD5E1] bg-white px-4 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+              className={`${styles.secondaryCta} cursor-pointer`}
               onClick={dismiss}
               type="button"
             >
