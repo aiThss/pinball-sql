@@ -1,4 +1,5 @@
 export type InstallPlatformTab = "ios-modern" | "ios-18" | "android";
+export type ModernIOSVariant = "ios-27" | "ios-26";
 export type InAppBrowserKind = "zalo" | "facebook" | "messenger" | "telegram" | null;
 
 export interface InstallEnvironment {
@@ -11,6 +12,7 @@ export interface InstallEnvironment {
   iosMajorVersion: number | null;
   inAppBrowser: InAppBrowserKind;
   defaultTab: InstallPlatformTab;
+  defaultModernVariant: ModernIOSVariant;
 }
 
 const DEFAULT_ENV: InstallEnvironment = {
@@ -23,6 +25,7 @@ const DEFAULT_ENV: InstallEnvironment = {
   iosMajorVersion: null,
   inAppBrowser: null,
   defaultTab: "ios-modern",
+  defaultModernVariant: "ios-27",
 };
 
 export function isIOSDevice(): boolean {
@@ -110,6 +113,9 @@ export function getInstallEnvironment(): InstallEnvironment {
     defaultTab = "ios-18";
   }
 
+  const defaultModernVariant: ModernIOSVariant =
+    iosMajorVersion === 26 ? "ios-26" : "ios-27";
+
   return {
     isIOS,
     isAndroid,
@@ -120,5 +126,6 @@ export function getInstallEnvironment(): InstallEnvironment {
     iosMajorVersion,
     inAppBrowser,
     defaultTab,
+    defaultModernVariant,
   };
 }

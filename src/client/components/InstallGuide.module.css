@@ -355,6 +355,49 @@
   border-radius: 24px;
 }
 
+.variantSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--ig-border);
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: inset 0 1px 0 var(--ig-highlight);
+}
+
+.variantOption {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: transparent;
+  color: var(--ig-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.variantOptionActive {
+  background: linear-gradient(180deg, #1b8cff 0%, #007aff 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 122, 255, 0.28);
+}
+
+.shareCircleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: rgba(226, 232, 240, 0.72);
+  color: #1d1d1f;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .targetPulse {
     animation: none;

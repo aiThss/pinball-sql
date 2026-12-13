@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AppLink, useAppPathname } from "../lib/router";
-import { Download, Ellipsis, X } from "lucide-react";
+import { Download, Ellipsis, Menu, X } from "lucide-react";
 import { APP_SHORT_NAME } from "@/lib/app-info";
 import {
   getInAppBrowserLabel,
@@ -12,7 +12,7 @@ import {
 import { AppleShareIcon } from "./InstallVisuals";
 import styles from "./InstallGuide.module.css";
 
-type NudgeKind = "inapp" | "ios-safari-modern" | "ios-safari-18" | "android-chrome";
+type NudgeKind = "inapp" | "ios-safari-27" | "ios-safari-26" | "ios-safari-18" | "android-chrome";
 
 const dismissSessionKey = "pinball_install_nudge_dismissed";
 
@@ -45,12 +45,13 @@ function resolveNudgeState(): {
   }
 
   if (env.isIOSSafari) {
-    const isModernIOS = env.iosMajorVersion === null || env.iosMajorVersion >= 26;
-    return {
-      kind: isModernIOS ? "ios-safari-modern" : "ios-safari-18",
-      inAppBrowser: null,
-      isAndroid: false,
-    };
+    if (env.iosMajorVersion !== null && env.iosMajorVersion < 26) {
+      return { kind: "ios-safari-18", inAppBrowser: null, isAndroid: false };
+    }
+    if (env.iosMajorVersion === 26) {
+      return { kind: "ios-safari-26", inAppBrowser: null, isAndroid: false };
+    }
+    return { kind: "ios-safari-27", inAppBrowser: null, isAndroid: false };
   }
 
   if (env.isAndroidChrome) {
@@ -125,7 +126,8 @@ export default function InstallNudge() {
   const { kind, inAppBrowser, isAndroid } = nudgeInfo;
   const isInApp = kind === "inapp";
   const isAndroidChrome = kind === "android-chrome";
-  const isModernIOS = kind === "ios-safari-modern";
+  const isIOS27 = kind === "ios-safari-27";
+  const isIOS26 = kind === "ios-safari-26";
   const inAppName = inAppBrowser ? getInAppBrowserLabel(inAppBrowser) : "trình duyệt trong app";
 
   const description = isInApp
@@ -136,9 +138,11 @@ export default function InstallNudge() {
       ? canNativePrompt
         ? "Bấm nút bên dưới để cài app ra màn hình chính ngay trong 1 chạm."
         : 'Bấm dấu ⋮ ở góc phải trên cùng rồi chọn "Cài đặt ứng dụng".'
-      : isModernIOS
-        ? "Trên Safari, bấm ••• → Chia sẻ → Thêm vào Màn hình chính (giữ bật Ứng dụng web)."
-        : "Trên Safari, bấm Chia sẻ (□↑) rồi chọn Thêm vào Màn hình chính.";
+      : isIOS27
+        ? "Trên Safari, bấm ≡ bên trái trong thanh địa chỉ → Chia sẻ → Xem thêm → Thêm vào Màn hình chính."
+        : isIOS26
+          ? "Trên Safari, bấm ••• góc phải dưới → Chia sẻ → Xem thêm → Thêm vào Màn hình chính."
+          : "Trên Safari, bấm Chia sẻ (□↑) rồi chọn Thêm vào Màn hình chính.";
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-[70] px-3 pb-[calc(env(safe-area-inset-bottom)+12px)] sm:px-4">
@@ -150,8 +154,10 @@ export default function InstallNudge() {
           <div
             className={`${styles.nudgeIconBadge} ${isInApp ? styles.nudgeIconBadgeAmber : ""}`}
           >
-            {isInApp || isModernIOS ? (
+            {isInApp || isIOS26 ? (
               <Ellipsis aria-hidden="true" size={20} />
+            ) : isIOS27 ? (
+              <Menu aria-hidden="true" size={20} />
             ) : isAndroidChrome ? (
               <Download aria-hidden="true" size={20} />
             ) : (
@@ -176,11 +182,7 @@ export default function InstallNudge() {
 
         {isInApp ? (
           <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
-            <AppLink
-              className={styles.primaryCta}
-              href="/install"
-              onClick={dismiss}
-            >
+            <AppLink className={styles.primaryCta} href="/install" onClick={dismiss}>
               Xem hướng dẫn
             </AppLink>
             <button
@@ -203,11 +205,7 @@ export default function InstallNudge() {
                 Cài đặt ngay
               </button>
             ) : (
-              <AppLink
-                className={styles.primaryCta}
-                href="/install"
-                onClick={dismiss}
-              >
+              <AppLink className={styles.primaryCta} href="/install" onClick={dismiss}>
                 <Download aria-hidden="true" size={16} />
                 Xem hướng dẫn
               </AppLink>
@@ -222,11 +220,7 @@ export default function InstallNudge() {
           </div>
         ) : (
           <div className="mt-3.5 grid grid-cols-[1fr_auto] gap-2">
-            <AppLink
-              className={styles.primaryCta}
-              href="/install"
-              onClick={dismiss}
-            >
+            <AppLink className={styles.primaryCta} href="/install" onClick={dismiss}>
               <Download aria-hidden="true" size={16} />
               Xem hướng dẫn
             </AppLink>

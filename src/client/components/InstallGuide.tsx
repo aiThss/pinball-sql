@@ -10,6 +10,7 @@ import {
   Compass,
   Download,
   HelpCircle,
+  Menu,
   MonitorSmartphone,
   Smartphone,
   Sparkles,
@@ -20,6 +21,7 @@ import {
   getInAppBrowserLabel,
   getInstallEnvironment,
   type InstallPlatformTab,
+  type ModernIOSVariant,
 } from "../lib/install-env";
 import LiquidGlassTabBar, { type LiquidGlassTabItem } from "./LiquidGlassTabBar";
 import { AppleShareIcon, InstallStepVisual, type InstallVisualScene } from "./InstallVisuals";
@@ -42,32 +44,90 @@ interface GuideStep {
   scene: InstallVisualScene;
 }
 
-function InlineShareBadge() {
+function InlineBlueBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="mx-0.5 inline-flex items-center justify-center rounded-md border border-blue-500/20 bg-blue-50/90 px-1 py-0.5 align-text-bottom text-[#007aff]">
-      <AppleShareIcon size={13} />
+    <span className="mx-0.5 inline-flex items-center justify-center rounded-md border border-blue-500/20 bg-blue-50/90 px-1.5 py-0.5 align-text-bottom text-[#007aff]">
+      {children}
     </span>
   );
 }
 
-const IOS_MODERN_STEPS: GuideStep[] = [
+const IOS_27_STEPS: GuideStep[] = [
   {
     title: (
       <>
-        Bấm nút <strong>•••</strong> cạnh thanh địa chỉ rồi chọn &ldquo;Chia sẻ&rdquo;{" "}
-        <InlineShareBadge />
+        Bấm nút{" "}
+        <InlineBlueBadge>
+          <Menu size={13} />
+        </InlineBlueBadge>{" "}
+        bên trái trong thanh địa chỉ rồi chọn &ldquo;Chia sẻ&rdquo;{" "}
+        <InlineBlueBadge>
+          <AppleShareIcon size={13} />
+        </InlineBlueBadge>
       </>
     ),
     hint: (
       <>
-        Nếu đã đổi Safari sang thanh Dưới hoặc Trên, bấm thẳng biểu tượng Chia sẻ{" "}
-        <InlineShareBadge />.
+        Nút nằm ngay bên trái tên miền <strong>pinball.aiths.cloud</strong>. Nếu đã đổi thanh
+        Safari sang Dưới/Trên, bấm thẳng nút Chia sẻ{" "}
+        <InlineBlueBadge>
+          <AppleShareIcon size={12} />
+        </InlineBlueBadge>
+        .
+      </>
+    ),
+    scene: "ios27-menu-share",
+  },
+  {
+    title: (
+      <>
+        Bấm nút tròn{" "}
+        <InlineBlueBadge>
+          <ChevronDown size={13} />
+        </InlineBlueBadge>{" "}
+        &ldquo;Xem thêm&rdquo; ở góc phải rồi chọn &ldquo;Thêm vào Màn hình chính&rdquo;
+      </>
+    ),
+    scene: "ios26-viewmore-add",
+  },
+  {
+    title: 'Giữ BẬT "Mở dưới dạng ứng dụng web" rồi bấm "Thêm"',
+    hint: "Sau đó mở biểu tượng app ngay ngoài Màn hình chính.",
+    scene: "ios26-webapp-add",
+  },
+];
+
+const IOS_26_STEPS: GuideStep[] = [
+  {
+    title: (
+      <>
+        Bấm nút <strong>•••</strong> ở góc phải dưới thanh địa chỉ rồi chọn &ldquo;Chia sẻ&rdquo;{" "}
+        <InlineBlueBadge>
+          <AppleShareIcon size={13} />
+        </InlineBlueBadge>
+      </>
+    ),
+    hint: (
+      <>
+        Nếu máy bạn hiện nút 3 gạch{" "}
+        <InlineBlueBadge>
+          <Menu size={12} />
+        </InlineBlueBadge>{" "}
+        trong thanh địa chỉ thì chuyển sang mục <strong>iOS 27</strong> ở trên.
       </>
     ),
     scene: "ios26-more-share",
   },
   {
-    title: 'Bấm "Xem thêm" (nếu rút gọn) rồi chọn "Thêm vào Màn hình chính"',
+    title: (
+      <>
+        Bấm nút tròn{" "}
+        <InlineBlueBadge>
+          <ChevronDown size={13} />
+        </InlineBlueBadge>{" "}
+        &ldquo;Xem thêm&rdquo; ở góc phải rồi chọn &ldquo;Thêm vào Màn hình chính&rdquo;
+      </>
+    ),
     scene: "ios26-viewmore-add",
   },
   {
@@ -81,7 +141,11 @@ const IOS_18_STEPS: GuideStep[] = [
   {
     title: (
       <>
-        Mở bằng Safari, bấm nút Chia sẻ <InlineShareBadge /> ở giữa thanh dưới cùng
+        Mở bằng Safari, bấm nút Chia sẻ{" "}
+        <InlineBlueBadge>
+          <AppleShareIcon size={13} />
+        </InlineBlueBadge>{" "}
+        ở giữa thanh dưới cùng
       </>
     ),
     scene: "ios18-share-bar",
@@ -108,31 +172,13 @@ const ANDROID_STEPS: GuideStep[] = [
   },
 ];
 
-const TAB_META: Record<
-  InstallPlatformTab,
-  { heading: string; subtitle: string; steps: GuideStep[] }
-> = {
-  "ios-modern": {
-    heading: "iPhone iOS 26 – 27 (Safari)",
-    subtitle: "Thanh địa chỉ nổi Liquid Glass — 3 bước nhanh.",
-    steps: IOS_MODERN_STEPS,
-  },
-  "ios-18": {
-    heading: "iPhone iOS 18 (Safari)",
-    subtitle: "Thanh công cụ Safari truyền thống — 3 bước nhanh.",
-    steps: IOS_18_STEPS,
-  },
-  android: {
-    heading: "Android (Chrome)",
-    subtitle: "Cài trực tiếp không cần qua cửa hàng ứng dụng.",
-    steps: ANDROID_STEPS,
-  },
-};
-
 export default function InstallGuide() {
   const router = useAppRouter();
   const [env] = useState(() => getInstallEnvironment());
   const [activeTab, setActiveTab] = useState<InstallPlatformTab>(() => env.defaultTab);
+  const [modernVariant, setModernVariant] = useState<ModernIOSVariant>(
+    () => env.defaultModernVariant
+  );
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
     typeof window !== "undefined" ? window.__pwaInstallPrompt ?? null : null
   );
@@ -232,7 +278,31 @@ export default function InstallGuide() {
     []
   );
 
-  const activeMeta = TAB_META[activeTab];
+  const activeMeta =
+    activeTab === "ios-modern"
+      ? modernVariant === "ios-27"
+        ? {
+            heading: "iPhone iOS 27 (Safari)",
+            subtitle: "Bấm nút ≡ bên trái trong thanh địa chỉ — 3 bước nhanh.",
+            steps: IOS_27_STEPS,
+          }
+        : {
+            heading: "iPhone iOS 26 (Safari)",
+            subtitle: "Bấm nút ••• ở góc phải dưới thanh địa chỉ — 3 bước nhanh.",
+            steps: IOS_26_STEPS,
+          }
+      : activeTab === "ios-18"
+        ? {
+            heading: "iPhone iOS 18 (Safari)",
+            subtitle: "Thanh công cụ Safari truyền thống — 3 bước nhanh.",
+            steps: IOS_18_STEPS,
+          }
+        : {
+            heading: "Android (Chrome)",
+            subtitle: "Cài trực tiếp không cần qua cửa hàng ứng dụng.",
+            steps: ANDROID_STEPS,
+          };
+
   const inAppLabel = env.inAppBrowser ? getInAppBrowserLabel(env.inAppBrowser) : null;
   const targetBrowser: "Safari" | "Chrome" = env.isAndroid ? "Chrome" : "Safari";
   const canPrompt = Boolean(installPrompt);
@@ -349,12 +419,40 @@ export default function InstallGuide() {
 
           {/* Steps Container */}
           <div className={`${styles.glassCard} p-4 sm:p-5`}>
-            <div className="mb-3.5 flex items-baseline justify-between gap-2 px-0.5">
-              <div>
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+              <div className="min-w-0">
                 <h2 className="text-base font-extrabold text-[#1d1d1f]">{activeMeta.heading}</h2>
                 <p className="text-xs text-[#6e737c]">{activeMeta.subtitle}</p>
               </div>
-              {activeTab !== "android" ? (
+
+              {activeTab === "ios-modern" ? (
+                <div
+                  aria-label="Chọn giao diện thanh Safari iOS 27 hoặc iOS 26"
+                  className={styles.variantSwitch}
+                  role="group"
+                >
+                  <button
+                    aria-pressed={modernVariant === "ios-27"}
+                    className={`${styles.variantOption} ${
+                      modernVariant === "ios-27" ? styles.variantOptionActive : ""
+                    }`}
+                    onClick={() => setModernVariant("ios-27")}
+                    type="button"
+                  >
+                    iOS 27 (≡)
+                  </button>
+                  <button
+                    aria-pressed={modernVariant === "ios-26"}
+                    className={`${styles.variantOption} ${
+                      modernVariant === "ios-26" ? styles.variantOptionActive : ""
+                    }`}
+                    onClick={() => setModernVariant("ios-26")}
+                    type="button"
+                  >
+                    iOS 26 (•••)
+                  </button>
+                </div>
+              ) : activeTab === "ios-18" ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/20 bg-blue-50/80 px-2.5 py-1 text-[11px] font-bold text-[#007aff]">
                   <AppleShareIcon size={12} />
                   Safari
@@ -375,7 +473,10 @@ export default function InstallGuide() {
 
             <ol className="space-y-3">
               {activeMeta.steps.map((step, index) => (
-                <li className={`${styles.stepCard} p-3.5`} key={`${activeTab}-${step.scene}`}>
+                <li
+                  className={`${styles.stepCard} p-3.5`}
+                  key={`${activeTab}-${modernVariant}-${step.scene}`}
+                >
                   <div className="flex items-start gap-3">
                     <span className={styles.stepBadge}>{index + 1}</span>
                     <div className="min-w-0 flex-1">
@@ -419,8 +520,9 @@ export default function InstallGuide() {
             <div className="space-y-2.5 border-t border-slate-900/8 px-4 pt-3 pb-4 text-xs leading-5 text-[#4b5563]">
               <p>
                 <strong className="text-[#1d1d1f]">Không thấy "Thêm vào Màn hình chính":</strong>{" "}
-                Kéo xuống cuối bảng Chia sẻ → bấm <strong>Sửa tác vụ (Edit Actions)</strong> → bấm
-                dấu <strong>+</strong> xanh để bật lại.
+                Bấm nút tròn <strong>Xem thêm (⌄)</strong> ở góc phải bảng Chia sẻ. Nếu vẫn ẩn,
+                kéo xuống cuối → bấm <strong>Sửa tác vụ (Edit Actions)</strong> → bấm dấu{" "}
+                <strong>+</strong> xanh để bật lại.
               </p>
               <p>
                 <strong className="text-[#1d1d1f]">
