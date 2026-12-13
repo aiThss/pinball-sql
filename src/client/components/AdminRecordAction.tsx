@@ -311,7 +311,11 @@ export default function AdminRecordAction({ adminDisplayName }: { adminDisplayNa
                 </div>
                 <div>
                   <dt className="font-semibold text-[#64748B]">Số điện thoại</dt>
-                  <dd className="font-bold">{deposit.phone}</dd>
+                  <dd className="font-bold">
+                    <span data-copy-phone={deposit.phone || undefined} className="inline-block">
+                      {deposit.phone}
+                    </span>
+                  </dd>
                 </div>
                 <div>
                   <dt className="font-semibold text-[#64748B]">Ngày giờ gửi</dt>

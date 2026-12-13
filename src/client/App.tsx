@@ -6,6 +6,7 @@ import AdminRecordAction from "./components/AdminRecordAction";
 import CardRankingModalGuard from "./components/CardRankingModalGuard";
 import InstallGuide from "./components/InstallGuide";
 import InstallNudge from "./components/InstallNudge";
+import PhoneLongPressCopyGuard from "./components/PhoneLongPressCopyGuard";
 import ServiceWorkerRegistration from "./components/ServiceWorkerRegistration";
 import StaffLiquidShell from "./components/StaffLiquidShell";
 import TelegramRecordEditor from "./components/TelegramRecordEditor";
@@ -110,6 +111,7 @@ export default function App() {
   return (
     <>
       <ServiceWorkerRegistration />
+      <PhoneLongPressCopyGuard />
       <InstallNudge />
       {page}
     </>

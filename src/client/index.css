@@ -14,6 +14,14 @@
 }
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
   html,
   body {
     margin: 0;
@@ -24,6 +32,33 @@
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  img,
+  a {
+    -webkit-user-drag: none;
+  }
+
+  input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  [data-copy-phone] {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 140ms ease, transform 140ms ease;
+  }
+
+  [data-copy-phone][data-phone-pressing="true"] {
+    opacity: 0.7;
+    transform: scale(0.98);
   }
 
   code,
