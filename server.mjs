@@ -1,8 +1,10 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import workerApp from "./dist/pinball_sql/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +32,10 @@ const MIME_TYPES = {
   ".txt": "text/plain; charset=utf-8",
   ".xml": "application/xml; charset=utf-8",
 };
+
+const COMPRESSIBLE_EXTS = new Set([
+  ".html", ".js", ".mjs", ".css", ".json", ".webmanifest", ".svg", ".txt", ".xml", ".ttf",
+]);
 
 function normalizeParam(val) {
   if (val === undefined) return null;
@@ -148,8 +154,62 @@ sqliteDb.exec("PRAGMA busy_timeout = 5000;");
 
 const d1Db = createD1Adapter(sqliteDb);
 
-function serveStaticFile(urlPath) {
-  let relPath = decodeURIComponent(urlPath);
+// In-memory static file cache with ETag + pre-compressed br/gzip variants
+const staticCache = new Map();
+
+function loadStaticEntry(targetFile, relPath) {
+  let entry = staticCache.get(targetFile);
+  if (entry) return entry;
+
+  const raw = fs.readFileSync(targetFile);
+  const ext = path.extname(targetFile).toLowerCase();
+  const contentType = MIME_TYPES[ext] || "application/octet-stream";
+  const isImmutable = relPath.startsWith("/assets/") || relPath.startsWith("/fonts/");
+  const isNoCache = targetFile.endsWith("index.html") || targetFile.endsWith("sw.js");
+  const cacheControl = isImmutable
+    ? "public, max-age=31536000, immutable"
+    : isNoCache
+      ? "no-cache"
+      : "public, max-age=86400";
+  const etag = `"${crypto.createHash("sha1").update(raw).digest("hex").slice(0, 16)}"`;
+  const shouldPrecompress = COMPRESSIBLE_EXTS.has(ext) && raw.length >= 512;
+  const br = shouldPrecompress
+    ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } })
+    : null;
+  const gzip = shouldPrecompress ? zlib.gzipSync(raw, { level: 6 }) : null;
+
+  entry = { raw, br, gzip, contentType, cacheControl, etag };
+  staticCache.set(targetFile, entry);
+  return entry;
+}
+
+function pickEncoding(acceptEncoding) {
+  if (!acceptEncoding) return null;
+  if (acceptEncoding.includes("br")) return "br";
+  if (acceptEncoding.includes("gzip")) return "gzip";
+  return null;
+}
+
+function isCompressibleContentType(ct) {
+  if (!ct) return false;
+  const low = ct.toLowerCase();
+  return (
+    low.startsWith("text/") ||
+    low.includes("application/json") ||
+    low.includes("application/javascript") ||
+    low.includes("application/manifest+json") ||
+    low.includes("image/svg+xml") ||
+    low.includes("application/xml")
+  );
+}
+
+function serveStaticFile(urlPath, req) {
+  let relPath;
+  try {
+    relPath = decodeURIComponent(urlPath);
+  } catch {
+    return new Response("Bad Request", { status: 400 });
+  }
   if (relPath === "/") relPath = "/index.html";
   const candidate = path.resolve(CLIENT_DIR, "." + relPath);
   let targetFile = null;
@@ -165,24 +225,40 @@ function serveStaticFile(urlPath) {
     return new Response("Not Found", { status: 404 });
   }
 
-  const ext = path.extname(targetFile).toLowerCase();
-  const contentType = MIME_TYPES[ext] || "application/octet-stream";
-  const isImmutable = relPath.startsWith("/assets/") || relPath.startsWith("/fonts/");
-  const isNoCache = targetFile.endsWith("index.html") || targetFile.endsWith("sw.js");
-  const cacheControl = isImmutable
-    ? "public, max-age=31536000, immutable"
-    : isNoCache
-      ? "no-cache"
-      : "public, max-age=3600";
+  const entry = loadStaticEntry(targetFile, relPath);
+  const ifNoneMatch = req?.headers?.get("if-none-match");
+  if (ifNoneMatch && ifNoneMatch === entry.etag) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: entry.etag,
+        "Cache-Control": entry.cacheControl,
+        Vary: "Accept-Encoding",
+      },
+    });
+  }
 
-  const body = fs.readFileSync(targetFile);
-  return new Response(body, {
-    status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Cache-Control": cacheControl,
-    },
-  });
+  const enc = pickEncoding(req?.headers?.get("accept-encoding") || "");
+  const headers = {
+    "Content-Type": entry.contentType,
+    "Cache-Control": entry.cacheControl,
+    ETag: entry.etag,
+    Vary: "Accept-Encoding",
+  };
+
+  if (enc === "br" && entry.br) {
+    headers["Content-Encoding"] = "br";
+    headers["Content-Length"] = String(entry.br.length);
+    return new Response(entry.br, { status: 200, headers });
+  }
+  if (enc === "gzip" && entry.gzip) {
+    headers["Content-Encoding"] = "gzip";
+    headers["Content-Length"] = String(entry.gzip.length);
+    return new Response(entry.gzip, { status: 200, headers });
+  }
+
+  headers["Content-Length"] = String(entry.raw.length);
+  return new Response(entry.raw, { status: 200, headers });
 }
 
 const workerEnv = {
@@ -190,7 +266,7 @@ const workerEnv = {
   ASSETS: {
     async fetch(req) {
       const url = new URL(req.url);
-      return serveStaticFile(url.pathname);
+      return serveStaticFile(url.pathname, req);
     },
   },
   ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
@@ -235,19 +311,37 @@ const server = http.createServer(async (req, res) => {
     const outHeaders = {};
     for (const [k, v] of webRes.headers.entries()) {
       if (k.toLowerCase() === "set-cookie") continue;
-      outHeaders[k] = v;
+      outHeaders[k.toLowerCase()] = v;
     }
     const setCookies = typeof webRes.headers.getSetCookie === "function" ? webRes.headers.getSetCookie() : [];
     if (setCookies.length) {
       outHeaders["set-cookie"] = setCookies;
     }
 
-    res.writeHead(webRes.status, outHeaders);
-    if (method === "HEAD" || !webRes.body) {
+    if (method === "HEAD" || !webRes.body || webRes.status === 204 || webRes.status === 304) {
+      res.writeHead(webRes.status, outHeaders);
       res.end();
       return;
     }
-    const buf = Buffer.from(await webRes.arrayBuffer());
+
+    let buf = Buffer.from(await webRes.arrayBuffer());
+    const alreadyEncoded = Boolean(outHeaders["content-encoding"]);
+    const acceptEnc = String(req.headers["accept-encoding"] || "");
+    if (!alreadyEncoded && buf.length >= 512 && isCompressibleContentType(outHeaders["content-type"])) {
+      const enc = pickEncoding(acceptEnc);
+      if (enc === "br") {
+        buf = zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+        outHeaders["content-encoding"] = "br";
+        outHeaders["vary"] = outHeaders["vary"] ? `${outHeaders["vary"]}, Accept-Encoding` : "Accept-Encoding";
+      } else if (enc === "gzip") {
+        buf = zlib.gzipSync(buf, { level: 5 });
+        outHeaders["content-encoding"] = "gzip";
+        outHeaders["vary"] = outHeaders["vary"] ? `${outHeaders["vary"]}, Accept-Encoding` : "Accept-Encoding";
+      }
+    }
+    outHeaders["content-length"] = String(buf.length);
+
+    res.writeHead(webRes.status, outHeaders);
     res.end(buf);
   } catch (err) {
     console.error("[server-error]", err);

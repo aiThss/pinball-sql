@@ -1,4 +1,4 @@
-const CACHE_VERSION = "pinball-pwa-v4";
+const CACHE_VERSION = "pinball-pwa-v5";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const API_TIMEOUT_MS = 10000;
@@ -12,7 +12,7 @@ const SHELL_ASSETS = [
   "/icons/icon-512.png",
   "/icons/maskable-512.png",
   "/icons/apple-touch-icon-180.png",
-  "/fonts/Allura-Regular.ttf",
+  "/fonts/Allura-Regular.woff2",
 ];
 
 self.addEventListener("install", (event) => {
